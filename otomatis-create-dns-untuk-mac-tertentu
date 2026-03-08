@@ -1,0 +1,41 @@
+# ---- Konfigurasi MAC dan Domain ----
+:local devices {
+    "9C:53:22:DA:25:62"="tplink.teguh.net";
+    "58:D9:D5:59:BF:18"="tenda.teguh.net"
+    "14:13:33:DF:F7:A5"="julian.teguh.net"
+}
+
+# ---- Mulai Proses Scanning ----
+:foreach mac,domain in=$devices do={
+    
+    # 1. Cari IP terbaru dari tabel ARP berdasarkan MAC Address
+    :local currentIP [/ip arp get [find mac-address=$mac] address]
+    
+    :if ([:len $currentIP] > 0) do={
+        
+        # 2. Cek apakah domain sudah terdaftar di DNS Static
+        :local dnsID [/ip dns static find name=$domain]
+        
+        :if ([:len $dnsID] > 0) do={
+            # Jika SUDAH ADA, ambil IP lama yang terdaftar
+            :local oldIP [/ip dns static get $dnsID address]
+            
+            # 3. Bandingkan IP: Jika beda maka GANTI, jika sama maka LEWATI
+            :if ($oldIP != $currentIP) do={
+                /ip dns static set $dnsID address=$currentIP
+                :log warning ("DNS Update: $domain berubah dari $oldIP ke $currentIP")
+            } else={
+                # Log ini opsional, bisa dihapus jika tidak ingin memenuhi log
+                :log debug ("DNS Skip: $domain masih menggunakan IP yang sama ($currentIP)")
+            }
+            
+        } else={
+            # 4. Jika BELUM ADA, maka BUAT baru
+            /ip dns static add name=$domain address=$currentIP ttl=00:05:00
+            :log info ("DNS Create: Membuat entri baru $domain -> $currentIP")
+        }
+        
+    } else={
+        :log error ("DNS Error: Perangkat dengan MAC $mac tidak ditemukan di jaringan!")
+    }
+}
